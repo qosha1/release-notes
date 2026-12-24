@@ -30,7 +30,7 @@ let n = 0;
 for (const r of targets) {
   const out = join(tmp, `${r.tag_name}.md`);
   try {
-    execFileSync('node', [join(here, 'release-notes.mjs'), '--tag', r.tag_name, '--repo', a.repo, '--dir', dir, '--out', out, '--changelog', '', ...(a.exclude ? ['--exclude-path', a.exclude] : [])], { stdio: ['ignore', 'ignore', 'pipe'] });
+    execFileSync('node', [join(here, 'release-notes.mjs'), '--tag', r.tag_name, '--repo', a.repo, '--dir', dir, '--out', out, '--changelog', '', ...a.exclude.flatMap((p) => ['--exclude-path', p])], { stdio: ['ignore', 'ignore', 'pipe'] });
   } catch (e) { console.error(`skip ${r.tag_name}: ${String(e.stderr || e.message).split('\n')[0]}`); continue; }
   if (a.apply) { gh(['release', 'edit', r.tag_name, '-R', a.repo, '--notes-file', out]); console.log(`updated ${r.tag_name}`); }
   else console.log(`would update ${r.tag_name} -> ${out}`);

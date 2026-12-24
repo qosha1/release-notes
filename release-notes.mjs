@@ -76,7 +76,8 @@ export function classify(subject) {
 export function collectCommits(dir, prev, end, exclude = []) {
   const range = prev ? `${prev}..${end}` : end;
   const args = ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', range];
-  if (exclude.length) args.push('--', '.', ...exclude.map((p) => `:(exclude)${p}`));
+  const ex = exclude.filter((p) => p && p !== true);
+  if (ex.length) args.push('--', '.', ...ex.map((p) => `:(exclude)${p}`));
   const raw = tryGit(dir, args);
   return raw.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => {
     const [sha, subject, body] = r.split('\x1f');
