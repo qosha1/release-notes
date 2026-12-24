@@ -1,0 +1,52 @@
+name: Release notes from commits
+description: Writes real release notes (grouped commits since the previous tag) and keeps CHANGELOG.md in step. Never a "see CHANGELOG" pointer.
+inputs:
+  tag:
+    description: Tag being released, e.g. v1.2.3 (may not exist yet)
+    required: true
+  prev-tag:
+    description: Previous tag (default is the nearest earlier tag)
+    required: false
+    default: ''
+  changelog:
+    description: Path of the repo CHANGELOG to update ('' to skip)
+    required: false
+    default: ''
+  repo:
+    description: owner/name for commit links
+    required: false
+    default: ${{ github.repository }}
+  exclude-paths:
+    description: Space-separated pathspecs to leave out (monorepo packages)
+    required: false
+    default: ''
+  out:
+    description: File to write the notes to
+    required: false
+    default: release-notes.generated.md
+outputs:
+  notes-path:
+    description: Path of the generated notes file
+    value: ${{ steps.gen.outputs.path }}
+runs:
+  using: composite
+  steps:
+    - id: gen
+      shell: bash
+      env:
+        IN_TAG: ${{ inputs.tag }}
+        IN_PREV: ${{ inputs.prev-tag }}
+        IN_CL: ${{ inputs.changelog }}
+        IN_REPO: ${{ inputs.repo }}
+        IN_EXCL: ${{ inputs.exclude-paths }}
+        IN_OUT: ${{ inputs.out }}
+      run: |
+        set -euo pipefail
+        git fetch --tags --quiet || true
+        args=(--tag "$IN_TAG" --repo "$IN_REPO" --out "$IN_OUT")
+        [ -n "$IN_PREV" ] && args+=(--prev "$IN_PREV")
+        [ -n "$IN_CL" ] && args+=(--changelog "$IN_CL")
+        for p in $IN_EXCL; do args+=(--exclude-path "$p"); done
+        node "$GITHUB_ACTION_PATH/release-notes.mjs" "${args[@]}"
+        echo "path=$IN_OUT" >> "$GITHUB_OUTPUT"
+        echo "::group::release notes"; cat "$IN_OUT"; echo "::endgroup::"
