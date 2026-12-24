@@ -20,6 +20,18 @@ inputs:
     description: Space-separated pathspecs to leave out (monorepo packages)
     required: false
     default: ''
+  tag-prefix:
+    description: Tag series prefix for monorepo packages, e.g. "@scope/pkg@" (default v1.2.3 tags)
+    required: false
+    default: ''
+  path:
+    description: Only count commits touching this path (monorepo package dir)
+    required: false
+    default: ''
+  header:
+    description: Text placed above the generated notes ("\n" for a new line)
+    required: false
+    default: ''
   out:
     description: File to write the notes to
     required: false
@@ -40,12 +52,18 @@ runs:
         IN_REPO: ${{ inputs.repo }}
         IN_EXCL: ${{ inputs.exclude-paths }}
         IN_OUT: ${{ inputs.out }}
+        IN_PREFIX: ${{ inputs.tag-prefix }}
+        IN_PATH: ${{ inputs.path }}
+        IN_HEADER: ${{ inputs.header }}
       run: |
         set -euo pipefail
         git fetch --tags --quiet || true
         args=(--tag "$IN_TAG" --repo "$IN_REPO" --out "$IN_OUT")
         [ -n "$IN_PREV" ] && args+=(--prev "$IN_PREV")
         [ -n "$IN_CL" ] && args+=(--changelog "$IN_CL")
+        [ -n "$IN_PREFIX" ] && args+=(--tag-prefix "$IN_PREFIX")
+        [ -n "$IN_PATH" ] && args+=(--path "$IN_PATH")
+        [ -n "$IN_HEADER" ] && args+=(--header "$IN_HEADER")
         for p in $IN_EXCL; do args+=(--exclude-path "$p"); done
         node "$GITHUB_ACTION_PATH/release-notes.mjs" "${args[@]}"
         echo "path=$IN_OUT" >> "$GITHUB_OUTPUT"

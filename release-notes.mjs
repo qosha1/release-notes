@@ -32,15 +32,18 @@ export function versionKey(t) {
   return (t.replace(/^[^0-9]*/, '').split(/[.\-+]/).map((p) => (/^\d+$/.test(p) ? p.padStart(8, '0') : p)).join('.'));
 }
 
-export function previousTag(dir, tag) {
-  const all = git(dir, ['tag', '--list', 'v[0-9]*', '[0-9]*']).split('\n').filter(Boolean);
-  const stable = all.filter((t) => !/-/.test(t) || t === tag);
-  const sorted = [...new Set(stable)].sort((x, y) => (versionKey(x) < versionKey(y) ? -1 : 1));
+// prefix: tag series such as "@scope/pkg@" (monorepo packages); default is v1.2.3 / 1.2.3.
+export function previousTag(dir, tag, prefix = '') {
+  const pats = prefix ? [`${prefix}*`] : ['v[0-9]*', '[0-9]*'];
+  const all = git(dir, ['tag', '--list', ...pats]).split('\n').filter(Boolean);
+  const stable = all.filter((t) => !/-/.test(t.slice(prefix.length)) || t === tag);
+  const key = (t) => versionKey(t.slice(prefix.length));
+  const sorted = [...new Set(stable)].sort((x, y) => (key(x) < key(y) ? -1 : 1));
   const i = sorted.indexOf(tag);
   if (i > 0) return sorted[i - 1];
   if (i === -1) {
     // tag not created yet: the newest existing tag below it
-    const below = sorted.filter((t) => versionKey(t) < versionKey(tag));
+    const below = sorted.filter((t) => key(t) < key(tag));
     return below[below.length - 1] || '';
   }
   return '';
@@ -73,11 +76,11 @@ export function classify(subject) {
   return { sec: 'other', text: subject };
 }
 
-export function collectCommits(dir, prev, end, exclude = []) {
+export function collectCommits(dir, prev, end, exclude = [], only = '') {
   const range = prev ? `${prev}..${end}` : end;
-  const args = ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', range];
+  const args = ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', ...(prev ? [] : ['-n', '30']), range];
   const ex = exclude.filter((p) => p && p !== true);
-  if (ex.length) args.push('--', '.', ...ex.map((p) => `:(exclude)${p}`));
+  if (ex.length || only) args.push('--', only || '.', ...ex.map((p) => `:(exclude)${p}`));
   const raw = tryGit(dir, args);
   return raw.split('\x1e').map((r) => r.trim()).filter(Boolean).map((r) => {
     const [sha, subject, body] = r.split('\x1f');
@@ -140,11 +143,12 @@ function main() {
   if (!a.tag) { console.error('usage: release-notes.mjs --tag vX.Y.Z [--prev vX.Y.Z] [--repo o/n] [--changelog CHANGELOG.md] [--out file]'); process.exit(2); }
   const dir = a.dir || '.';
   const tag = a.tag;
-  const version = tag.replace(/^v/, '');
+  const prefix = a['tag-prefix'] && a['tag-prefix'] !== true ? a['tag-prefix'] : '';
+  const version = prefix ? tag.slice(prefix.length) : tag.replace(/^v/, '');
   const hasTag = !!tryGit(dir, ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]);
   const end = a.end || (hasTag ? tag : 'HEAD');
-  const prev = a.prev === undefined || a.prev === true ? previousTag(dir, tag) : a.prev;
-  const commits = collectCommits(dir, prev, end, a.exclude);
+  const prev = a.prev === undefined || a.prev === true ? previousTag(dir, tag, prefix) : a.prev;
+  const commits = collectCommits(dir, prev, end, a.exclude, a.path && a.path !== true ? a.path : '');
 
   let curated = '';
   let clText = '';
@@ -155,7 +159,9 @@ function main() {
     if (!hasTag) curated = unreleasedBody(clText);
   }
   const { body, count } = render({ version, tag, prev, repo: a.repo, commits, curated });
-  if (a.out) writeFileSync(a.out, body); else process.stdout.write(body);
+  const header = a.header && a.header !== true ? `${a.header.replace(/\\n/g, '\n')}\n\n` : '';
+  const full = header + body;
+  if (a.out) writeFileSync(a.out, full); else process.stdout.write(full);
 
   if (clText && a['write-changelog'] !== 'false') {
     const gen = render({ version, tag, prev, repo: a.repo, commits, curated: '' }).body.replace(/\n\*\*Full diff\*\*.*\n?$/, '').trim();
